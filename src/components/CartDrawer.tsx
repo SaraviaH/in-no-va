@@ -1,16 +1,51 @@
 import { useEffect, useRef, useState } from "react";
 import { useCart } from "../hooks/useCart";
 import { siteConfig } from "../config/site";
+import { api } from "../services/api";
 import { Button } from "./Button";
 import { QuantitySelector } from "./QuantitySelector";
 import { resolveImage, onImageError } from "../utils/image";
-import { IconArrowUpRight, IconClose, IconSwatches, IconTrash, IconWhatsApp } from "./Icons";
+import {
+  IconArrowUpRight,
+  IconClose,
+  IconCreditCard,
+  IconReceipt,
+  IconSwatches,
+  IconTrash,
+  IconWhatsApp,
+} from "./Icons";
 import { PakuSprite } from "./paku/PakuSprite";
 
-export function CartDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function CartDrawer({
+  open,
+  onClose,
+  onCheckout,
+  onTrackOrder,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCheckout?: () => void;
+  onTrackOrder?: () => void;
+}) {
   const { items, updateQty, remove, clear, total, totalUnits, count, whatsappLink } = useCart();
   const drawerRef = useRef<HTMLDivElement>(null);
   const [quoteReplay, setQuoteReplay] = useState(0);
+  const [quoting, setQuoting] = useState(false);
+
+  const handleWhatsAppQuote = async () => {
+    if (items.length === 0 || quoting) return;
+    setQuoting(true);
+    try {
+      const quotation = await api.createQuotation(
+        items.map(it => ({ productId: it.product.id, quantity: it.quantity }))
+      );
+      window.open(api.buildWhatsAppLinkFromSummary(quotation.whatsappSummary), "_blank");
+    } catch {
+      window.open(whatsappLink, "_blank");
+    } finally {
+      setQuoting(false);
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -176,26 +211,49 @@ export function CartDrawer({ open, onClose }: { open: boolean; onClose: () => vo
             </p>
           </div>
 
-          <Button
-            variant="whatsapp"
-            size="lg"
-            disabled={items.length === 0}
-            onPointerEnter={event => {
-              if (event.pointerType === "mouse") setQuoteReplay(value => value + 1);
-            }}
-            onFocus={event => {
-              if (event.currentTarget.matches(":focus-visible")) setQuoteReplay(value => value + 1);
-            }}
-            onClick={() => {
-              if (items.length === 0) return;
-              window.open(whatsappLink, "_blank");
-            }}
-            className="w-full"
-          >
-            <IconWhatsApp size={17} />
-            <span>Enviar orden de cotización por WhatsApp</span>
-            <IconArrowUpRight size={15} />
-          </Button>
+          <div className="flex flex-col gap-2">
+            {onCheckout && (
+              <Button
+                variant="primary"
+                size="lg"
+                disabled={items.length === 0}
+                onPointerEnter={event => {
+                  if (event.pointerType === "mouse") setQuoteReplay(value => value + 1);
+                }}
+                onFocus={event => {
+                  if (event.currentTarget.matches(":focus-visible")) setQuoteReplay(value => value + 1);
+                }}
+                onClick={onCheckout}
+                className="w-full"
+              >
+                <IconCreditCard size={17} />
+                <span>Comprar ahora (Checkout Sandbox)</span>
+              </Button>
+            )}
+
+            <Button
+              variant="whatsapp"
+              size="md"
+              disabled={items.length === 0 || quoting}
+              onClick={() => void handleWhatsAppQuote()}
+              className="w-full"
+            >
+              <IconWhatsApp size={16} />
+              <span>{quoting ? "Generando cotización..." : "Cotizar por WhatsApp con asesor"}</span>
+              <IconArrowUpRight size={15} />
+            </Button>
+
+            {onTrackOrder && (
+              <button
+                type="button"
+                onClick={onTrackOrder}
+                className="inline-flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[#5C5852] hover:text-[#8E3E27] pt-1 cursor-pointer transition-colors"
+              >
+                <IconReceipt size={13} />
+                <span>¿Ya tienes un código de pedido? Consultar estado</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

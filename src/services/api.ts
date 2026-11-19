@@ -1,7 +1,7 @@
 /**
- * Capa central de comunicación con backend y motor de Kotton AI.
- * Hoy usa datos estructurados del estudio; mañana solo cambiará la implementación interna
- * sin tocar componentes.
+ * Capa central (Facade) de comunicación con el Backend Java Core (/api/v1/*) y motor de Kotton AI.
+ * Consume los endpoints reales definidos en openapi.yaml con degradación controlada (fallback)
+ * hacia los datos y adaptadores mock locales cuando el backend no está disponible (RN-006).
  */
 import { products } from "../data/products";
 import { categories } from "../data/categories";
@@ -14,13 +14,34 @@ import type {
   StoreSectionId,
   AssistantAction,
   AssistantNavigationContext,
+  AssistantSource,
+  CreateOrderRequest,
+  OrderItemInput,
+  OrderResponse,
+  QuotationResponse,
 } from "../types/product";
+import {
+  ApiProblemError,
+  MOCK_FALLBACK_ENABLED,
+  generateIdempotencyKey,
+  requestJson,
+} from "./httpClient";
+import {
+  computeMockMlInsights,
+  mockCreateOrder,
+  mockCreateQuotation,
+  mockGetOrderByCode,
+} from "./mockBackend";
 
 const delay = (ms = 180) => new Promise(r => setTimeout(r, ms));
 
 export interface AssistantResponse {
   text: string;
   products?: Product[];
+  substitutes?: Product[];
+  isOutlier?: boolean;
+  confidence?: number;
+  source?: AssistantSource;
   detectedIntent?: string;
   matchedAttributes?: string[];
   actions?: AssistantAction[];
@@ -206,51 +227,154 @@ export const api = {
     return siteConfig;
   },
 
-  // Products
+  // Products (intenta Backend Java /api/v1/products con fallback local)
   async getProducts(): Promise<Product[]> {
-    await delay();
-    return products;
+    try {
+      return await requestJson<Product[]>("/api/v1/products", { timeoutMs: 1500 });
+    } catch (err) {
+      if (MOCK_FALLBACK_ENABLED && err instanceof ApiProblemError && err.isTransportFailure) {
+        await delay();
+        return products;
+      }
+      throw err;
+    }
   },
   async getProductById(id: string): Promise<Product | undefined> {
-    await delay(120);
-    return products.find(p => p.id === id);
+    try {
+      return await requestJson<Product>(`/api/v1/products/${encodeURIComponent(id)}`, {
+        timeoutMs: 1500,
+      });
+    } catch (err) {
+      if (MOCK_FALLBACK_ENABLED && err instanceof ApiProblemError && err.isTransportFailure) {
+        await delay(120);
+        return products.find(p => p.id === id);
+      }
+      if (err instanceof ApiProblemError && err.problem.status === 404) {
+        return undefined;
+      }
+      throw err;
+    }
   },
   async getFeaturedProducts(): Promise<Product[]> {
-    await delay();
-    return products.filter(p => p.destacado);
+    try {
+      return await requestJson<Product[]>("/api/v1/products?featured=true", { timeoutMs: 1500 });
+    } catch (err) {
+      if (MOCK_FALLBACK_ENABLED && err instanceof ApiProblemError && err.isTransportFailure) {
+        await delay();
+        return products.filter(p => p.destacado);
+      }
+      throw err;
+    }
   },
   async getProductsByCategory(catId: string): Promise<Product[]> {
-    await delay();
-    return products.filter(p => p.categoria === catId);
+    try {
+      return await requestJson<Product[]>(
+        `/api/v1/products?category=${encodeURIComponent(catId)}`,
+        { timeoutMs: 1500 }
+      );
+    } catch (err) {
+      if (MOCK_FALLBACK_ENABLED && err instanceof ApiProblemError && err.isTransportFailure) {
+        await delay();
+        return products.filter(p => p.categoria === catId);
+      }
+      throw err;
+    }
   },
   async searchProducts(query: string): Promise<Product[]> {
-    await delay();
-    const q = normalizeText(query);
-    return products.filter(
-      p =>
-        normalizeText(p.nombre).includes(q) ||
-        normalizeText(p.descripcion).includes(q) ||
-        normalizeText(p.tipo).includes(q) ||
-        normalizeText(p.material).includes(q)
-    );
+    try {
+      return await requestJson<Product[]>(
+        `/api/v1/products?search=${encodeURIComponent(query)}`,
+        { timeoutMs: 1500 }
+      );
+    } catch (err) {
+      if (MOCK_FALLBACK_ENABLED && err instanceof ApiProblemError && err.isTransportFailure) {
+        await delay();
+        const q = normalizeText(query);
+        return products.filter(
+          p =>
+            normalizeText(p.nombre).includes(q) ||
+            normalizeText(p.descripcion).includes(q) ||
+            normalizeText(p.tipo).includes(q) ||
+            normalizeText(p.material).includes(q)
+        );
+      }
+      throw err;
+    }
   },
 
   // Categories
   async getCategories(): Promise<Category[]> {
-    await delay();
-    return categories;
+    try {
+      return await requestJson<Category[]>("/api/v1/categories", { timeoutMs: 1500 });
+    } catch (err) {
+      if (MOCK_FALLBACK_ENABLED && err instanceof ApiProblemError && err.isTransportFailure) {
+        await delay();
+        return categories;
+      }
+      throw err;
+    }
   },
 
   /**
-   * Asistente conversacional y agente de navegación Kotton AI (Sprint 10):
-   * Procesa consultas técnicas de confección, órdenes de navegación interna y
-   * contexto en vivo de la tienda devolviendo acciones tipadas y validadas.
+   * Asistente conversacional y agente de navegación Kotton AI:
+   * 1. Intenta consumir POST /api/v1/assistant/query (Backend Java + Spring AI + Python ML).
+   * 2. Ante indisponibilidad de red/backend, degrada automáticamente al motor local enriquecido
+   *    con insights simulados de clustering (sustitutos y telas atípicas) sin romper la UI (RN-006).
    */
   async queryAssistant(
     prompt: string,
     context?: AssistantNavigationContext
   ): Promise<AssistantResponse> {
-    await delay(300);
+    const cleanPrompt = prompt.trim();
+    if (normalizeText(cleanPrompt).length < 3) {
+      return {
+        text: "Por favor, cuéntame un poco más sobre la prenda que deseas confeccionar o indícame a qué sección del muestrario quieres ir.",
+        source: "local-fallback",
+      };
+    }
+
+    try {
+      const remote = await requestJson<AssistantResponse>("/api/v1/assistant/query", {
+        method: "POST",
+        timeoutMs: 2500,
+        body: {
+          prompt: cleanPrompt,
+          activeProductId: context?.activeProduct?.id ?? null,
+        },
+      });
+      return {
+        ...remote,
+        actions: remote.actions ? sanitizeActions(remote.actions) : undefined,
+        pendingConfirmationAction:
+          remote.pendingConfirmationAction &&
+          validateAssistantAction(remote.pendingConfirmationAction)
+            ? remote.pendingConfirmationAction
+            : undefined,
+      };
+    } catch (err) {
+      if (!(MOCK_FALLBACK_ENABLED && err instanceof ApiProblemError && err.isTransportFailure)) {
+        throw err;
+      }
+    }
+
+    const localResponse = await this.queryAssistantLocal(cleanPrompt, context);
+    const mlInsights = computeMockMlInsights(localResponse.products);
+    return {
+      ...localResponse,
+      substitutes:
+        localResponse.substitutes ??
+        (mlInsights.substitutes.length > 0 ? mlInsights.substitutes : undefined),
+      isOutlier: localResponse.isOutlier ?? mlInsights.isOutlier,
+      confidence: localResponse.confidence ?? mlInsights.confidence,
+      source: "local-fallback",
+    };
+  },
+
+  async queryAssistantLocal(
+    prompt: string,
+    context?: AssistantNavigationContext
+  ): Promise<AssistantResponse> {
+    await delay(260);
     const q = normalizeText(prompt);
 
     if (q.length < 3) {
@@ -869,7 +993,78 @@ export const api = {
     return res.products ?? [];
   },
 
+  // ============================================================
+  // Cierre Híbrido: Cotizaciones (/api/v1/quotations) y Pedidos (/api/v1/orders)
+  // ============================================================
+
+  async createQuotation(
+    items: OrderItemInput[],
+    idempotencyKey = generateIdempotencyKey()
+  ): Promise<QuotationResponse> {
+    try {
+      const res = await requestJson<QuotationResponse>("/api/v1/quotations", {
+        method: "POST",
+        timeoutMs: 3000,
+        idempotencyKey,
+        body: { items },
+      });
+      return { ...res, origin: "backend" };
+    } catch (err) {
+      if (MOCK_FALLBACK_ENABLED && err instanceof ApiProblemError && err.isTransportFailure) {
+        await delay(220);
+        return mockCreateQuotation(items);
+      }
+      throw err;
+    }
+  },
+
+  async createOrder(
+    request: CreateOrderRequest,
+    idempotencyKey = generateIdempotencyKey()
+  ): Promise<OrderResponse> {
+    try {
+      // No enviamos campos exclusivos de simulación local al contrato real del backend
+      const { sandboxOutcome: _omit, ...backendPayload } = request;
+      void _omit;
+      const res = await requestJson<OrderResponse>("/api/v1/orders", {
+        method: "POST",
+        timeoutMs: 3000,
+        idempotencyKey,
+        body: backendPayload,
+      });
+      return { ...res, origin: "backend" };
+    } catch (err) {
+      if (MOCK_FALLBACK_ENABLED && err instanceof ApiProblemError && err.isTransportFailure) {
+        await delay(420);
+        return mockCreateOrder(request, idempotencyKey);
+      }
+      throw err;
+    }
+  },
+
+  async getOrderByCode(codigoPedido: string): Promise<OrderResponse> {
+    const cleanCode = codigoPedido.trim().toUpperCase();
+    try {
+      const res = await requestJson<OrderResponse>(
+        `/api/v1/orders/${encodeURIComponent(cleanCode)}`,
+        { timeoutMs: 2000 }
+      );
+      return { ...res, origin: "backend" };
+    } catch (err) {
+      if (MOCK_FALLBACK_ENABLED && err instanceof ApiProblemError && err.isTransportFailure) {
+        await delay(200);
+        return mockGetOrderByCode(cleanCode);
+      }
+      throw err;
+    }
+  },
+
   // WhatsApp link generation
+  buildWhatsAppLinkFromSummary(summary: string): string {
+    const phone = siteConfig.contact.whatsapp;
+    return `https://wa.me/${phone}?text=${encodeURIComponent(summary)}`;
+  },
+
   buildWhatsAppLink(items: { product: Product; quantity: number }[]): string {
     const total = items.reduce((acc, it) => acc + it.product.precioReferencial * it.quantity, 0);
     const lines = items.map(
@@ -885,9 +1080,9 @@ export const api = {
       "",
       siteConfig.whatsapp.quotationOutro,
     ].join("\n");
-    const phone = siteConfig.contact.whatsapp;
-    return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+    return this.buildWhatsAppLinkFromSummary(msg);
   },
 };
 
+export { ApiProblemError, generateIdempotencyKey } from "./httpClient";
 export type Api = typeof api;

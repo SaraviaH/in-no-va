@@ -1,0 +1,37 @@
+# 02. Requerimientos Funcionales y No Funcionales del Sistema
+
+> **Fase del SDLC:** 01 · Planificación y Análisis de Requisitos  
+> **Propósito:** Catálogo oficial de **Requerimientos Funcionales (`RF-001`..`RF-013`)** y **Requerimientos No Funcionales (`RNF-001`..`RNF-006`)** que debe cumplir el sistema Kotton Kids AI, redactados en lenguaje de negocio verificable.
+
+---
+
+## 1. Requerimientos Funcionales (RF)
+
+| ID | Requerimiento | Descripción Funcional (Sintaxis EARS) | Actor Principal | Prioridad | Puntaje (1-10) | Criterio de Aceptación |
+| :---: | :--- | :--- | :---: | :---: | :---: | :--- |
+| **RF-001** | **Exploración y filtrado del catálogo** | CUANDO el cliente navegue por el muestrario, EL SISTEMA DEBERÁ permitir explorar y filtrar telas por categoría o término de búsqueda. | Cliente | **Alta** | **10 / 10** | El cliente visualiza únicamente las telas que coinciden con la categoría o búsqueda ingresada. |
+| **RF-002** | **Consulta de ficha técnica textil** | CUANDO el cliente seleccione una tela, EL SISTEMA DEBERÁ mostrar su ficha técnica con descripción, composición, peso/gramaje, elasticidad, tejido, usos recomendados, disponibilidad y precio referencial. | Cliente | **Alta** | **10 / 10** | Toda la información clave de la tela es visible y comprensible en una sola vista. |
+| **RF-003** | **Asesoría inteligente por texto** | CUANDO el cliente describa en lenguaje cotidiano la prenda o necesidad que busca, EL SISTEMA DEBERÁ recomendar telas acordes y explicar el porqué de la sugerencia. | Cliente | **Alta** | **10 / 10** | El asistente responde con recomendaciones pertinentes y coherentes con el catálogo vigente. |
+| **RF-004** | **Asesoría inteligente por voz** | CUANDO el cliente active la atención por voz, EL SISTEMA DEBERÁ escuchar su consulta, responder de forma audible/visual y mostrar las telas sugeridas. | Cliente | **Media** | **7 / 10** | El cliente completa una consulta hablada y recibe recomendaciones visibles sin perder contexto. |
+| **RF-005** | **Navegación asistida en la tienda** | CUANDO el cliente solicite mediante el asistente ver una sección, filtrar una categoría o abrir una tela, EL SISTEMA DEBERÁ ejecutar esa acción siempre que corresponda a elementos válidos del catálogo. | Cliente | **Media** | **7 / 10** | El sistema navega o abre el elemento solicitado y rechaza cualquier solicitud inválida o inexistente. |
+| **RF-006** | **Recomendación de telas sustitutas / similares** | SI la tela deseada supera el presupuesto o presenta disponibilidad limitada, ENTONCES EL SISTEMA DEBERÁ sugerir telas equivalentes con características técnicas afines. | Cliente | **Alta** | **9 / 10** | El sistema presenta alternativas coherentes en uso, tacto o rango de precio. |
+| **RF-007** | **Gestión del carrito de telas** | CUANDO el cliente elija telas, EL SISTEMA DEBERÁ permitir agregarlas, modificar cantidades/metraje, eliminar ítems y visualizar el total referencial. | Cliente | **Alta** | **9 / 10** | Los totales y cantidades se actualizan correctamente antes de comprar o cotizar. |
+| **RF-008** | **Envío de solicitud de cotización al asesor** | CUANDO el cliente prefiera atención personalizada desde su carrito, EL SISTEMA DEBERÁ generar un resumen estructurado listo para enviarse al asesor comercial. | Cliente / Asesor | **Alta** | **9 / 10** | El asesor recibe el detalle completo de telas y cantidades solicitadas sin necesidad de reescribirlo. |
+| **RF-009** | **Clasificación y análisis de necesidades** | CUANDO el sistema analice consultas o perfiles de uso, EL SISTEMA DEBERÁ clasificar la categoría textil recomendada con métricas evaluadas sobre casos de prueba independientes. | Sistema / Equipo | **Alta** | **9 / 10** | Las recomendaciones cuentan con respaldo analítico medido sin usar datos de evaluación en el entrenamiento. |
+| **RF-010** | **Agrupamiento y detección de casos atípicos** | CUANDO el equipo analice el portafolio de telas, EL SISTEMA DEBERÁ identificar grupos de similitud y señalar telas atípicas para respaldar la sugerencia de sustitutos. | Equipo / Asesor | **Alta** | **8 / 10** | Existen grupos claros de telas similares y diferenciación explícita de opciones atípicas. |
+| **RF-011** | **Compra directa y registro de pedido** | CUANDO el cliente elija comprar directamente desde su carrito, EL SISTEMA DEBERÁ solicitar datos mínimos de entrega con consentimiento, validar disponibilidad, calcular el monto definitivo y registrar el pedido con código de seguimiento. | Cliente | **Alta** | **9 / 10** | El pedido queda registrado con total calculado por el sistema y muestra código único de seguimiento. |
+| **RF-012** | **Procesamiento de pago (modo pruebas/simulado)** | CUANDO el cliente confirme un pedido directo, EL SISTEMA DEBERÁ procesar el pago mediante pasarela en modo de pruebas (tarjeta o billetera digital simulada), registrar el resultado y emitir comprobante. | Cliente | **Alta** | **8 / 10** | El usuario visualiza el resultado del pago y comprobante sin almacenar números de tarjeta ni códigos de seguridad. |
+| **RF-013** | **Recolección disociada de datos de demanda** | CUANDO se registren pedidos o cotizaciones, EL SISTEMA DEBERÁ conservar métricas agregadas de telas y cantidades solicitadas sin datos personales para alimentar futuras mejoras analíticas. | Equipo / Sistema | **Media** | **7 / 10** | Los registros de demanda permiten analizar tendencias de telas sin exponer identidad del comprador. |
+
+---
+
+## 2. Requerimientos No Funcionales (RNF)
+
+| ID | Atributo de Calidad | Enunciado del Requerimiento | Métrica / Criterio Verificable | Prioridad |
+| :---: | :--- | :--- | :--- | :---: |
+| **RNF-001** | **Usabilidad y Diseño Adaptable** | BAJO uso en computadora o teléfono móvil, EL SISTEMA DEBERÁ mostrar catálogo, fichas, checkout y asistente de forma legible y sin desbordamientos visuales. | 100% de flujos principales operables en móvil y escritorio. | **Alta** |
+| **RNF-002** | **Tiempo de Respuesta** | BAJO condiciones normales de uso, EL SISTEMA DEBERÁ responder consultas de filtrado, asesoría y registro de pedido en un tiempo ágil. | Respuesta percibida < 2 segundos en operaciones estándar. | **Alta** |
+| **RNF-003** | **Disponibilidad y Continuidad** | SI el componente de recomendación avanzada no está disponible temporalmente, ENTONCES EL SISTEMA DEBERÁ mantener operativo el catálogo, la asesoría básica y el cierre por mensajería. | 0 bloqueos totales de la tienda ante fallos del servicio inteligente. | **Alta** |
+| **RNF-004** | **Privacidad y Seguridad de Datos** | BAJO registro de pedidos y análisis de demanda, EL SISTEMA DEBERÁ recopilar solo datos mínimos con consentimiento, nunca almacenar datos sensibles de tarjeta y mantener los análisis libres de datos personales. | 0 datos de tarjeta almacenados; 0 PII en conjuntos analíticos. | **Alta** |
+| **RNF-005** | **Transparencia Comercial** | BAJO cualquier cotización o pago en modo de pruebas, EL SISTEMA DEBERÁ distinguir claramente precios referenciales, estado de pago simulado y disponibilidad de confirmación humana. | 100% de comprobantes y cotizaciones etiquetados con su estado real. | **Alta** |
+| **RNF-006** | **Confiabilidad Analítica** | BAJO evaluación de modelos de recomendación, EL SISTEMA DEBERÁ mantener estricta separación entre datos de aprendizaje y datos de prueba, documentando limitaciones. | 0 mezcla entre datos de entrenamiento y datos de prueba. | **Alta** |

@@ -181,6 +181,10 @@ export function AiBubble({
         role: "assistant",
         text: result.text,
         products: result.products,
+        substitutes: result.substitutes,
+        isOutlier: result.isOutlier,
+        confidence: result.confidence,
+        source: result.source,
         detectedIntent: result.detectedIntent,
         matchedAttributes: result.matchedAttributes,
         actions: result.actions,
@@ -678,6 +682,55 @@ export function AiBubble({
                       onViewProduct={onViewProduct}
                       onAddToCart={onAddToCart}
                     />
+                  )}
+
+                  {/* Aviso de tela atípica / especializada (DBSCAN ruido -1) */}
+                  {m.role === "assistant" && m.isOutlier && (
+                    <div className="mt-2 max-w-[90%] rounded-[10px] bg-[#FBF3E4] border border-[#E8D5B0] px-3 py-2 text-[11px] text-[#6E4F10] leading-relaxed">
+                      <strong>Tela especializada (perfil único):</strong> Por su gramaje y acabado no tiene un sustituto directo equivalente; te recomendamos confirmar lote con nuestro asesor.
+                    </div>
+                  )}
+
+                  {/* Sustitutos equivalentes sugeridos por agrupamiento (Mean-Shift / DBSCAN) */}
+                  {m.role === "assistant" && m.substitutes && m.substitutes.length > 0 && (
+                    <div className="mt-2 max-w-[90%] w-full rounded-[10px] bg-white border border-[#E6E0D6] p-2.5 flex flex-col gap-2">
+                      <div className="text-[10px] uppercase tracking-[0.06em] font-bold text-[#1C332D]">
+                        Alternativas equivalentes en el mismo grupo textil
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        {m.substitutes.map(sub => (
+                          <div
+                            key={sub.id}
+                            className="flex items-center justify-between gap-2 bg-[#FAF8F5] border border-[#E6E0D6] rounded-[8px] px-2.5 py-1.5"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-[12px] font-semibold text-[#171614] truncate">
+                                {sub.nombre}
+                              </div>
+                              <div className="text-[10px] text-[#5C5852] tabular-nums">
+                                {sub.gramaje ?? sub.tipo} · S/ {sub.precioReferencial.toFixed(2)}/m
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => onViewProduct(sub)}
+                                className="h-6 px-2 rounded-[5px] bg-white border border-[#D1C9BC] text-[10px] font-semibold text-[#171614] cursor-pointer hover:border-[#171614]"
+                              >
+                                Ver
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onAddToCart(sub)}
+                                className="h-6 px-2 rounded-[5px] bg-[#1C332D] text-white text-[10px] font-semibold cursor-pointer hover:bg-[#142621]"
+                              >
+                                + Carrito
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   )}
                 </div>
               );

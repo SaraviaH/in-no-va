@@ -1,0 +1,424 @@
+openapi: 3.1.0
+info:
+  title: Kotton Kids AI — API Contratos (Backend Java + Backend Python ML)
+  version: 1.0.0
+  description: >
+    Especificación formal de contratos REST de Kotton Kids AI.
+    /api/v1/* pertenece a Backend Java Core (:8080) y /ml/* a Backend Python ML (127.0.0.1:8000).
+servers:
+  - url: http://127.0.0.1:8080
+    description: Backend Java Core (Local-First)
+  - url: http://127.0.0.1:8000
+    description: Backend Python ML (Loopback Interno)
+paths:
+  /api/v1/categories:
+    get:
+      summary: Listar categorías textiles activas
+      tags: [Java - Catálogo]
+      responses:
+        "200":
+          description: Lista de categorías
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Category"
+
+  /api/v1/products:
+    get:
+      summary: Listar o filtrar telas del catálogo
+      tags: [Java - Catálogo]
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [algodon, lino, mezclas, seda, denim, punto]
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 120
+        - name: featured
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Lista de telas vigentes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Product"
+
+  /api/v1/products/{id}:
+    get:
+      summary: Obtener ficha técnica de una tela
+      tags: [Java - Catálogo]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Ficha técnica encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "404":
+          $ref: "#/components/responses/ProblemDetails"
+
+  /api/v1/assistant/query:
+    post:
+      summary: Consultar al asistente Paku (orquesta Python ML + catálogo BD)
+      tags: [Java - Asistente]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantQueryRequest"
+      responses:
+        "200":
+          description: Recomendación de telas, sustitutos y acciones UI
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantQueryResponse"
+        "400":
+          $ref: "#/components/responses/ProblemDetails"
+
+  /api/v1/quotations:
+    post:
+      summary: Registrar solicitud de cotización referencial
+      tags: [Java - Cotizaciones]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateQuotationRequest"
+      responses:
+        "201":
+          description: Cotización creada con total recalculado en servidor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotationResponse"
+        "400":
+          $ref: "#/components/responses/ProblemDetails"
+        "404":
+          $ref: "#/components/responses/ProblemDetails"
+        "409":
+          $ref: "#/components/responses/ProblemDetails"
+
+  /api/v1/orders:
+    post:
+      summary: Registrar pedido directo con pago en pasarela Sandbox
+      tags: [Java - Pedidos y Pagos]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderRequest"
+      responses:
+        "201":
+          description: Pedido creado y pago sandbox procesado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+        "400":
+          $ref: "#/components/responses/ProblemDetails"
+        "402":
+          $ref: "#/components/responses/ProblemDetails"
+        "404":
+          $ref: "#/components/responses/ProblemDetails"
+        "409":
+          $ref: "#/components/responses/ProblemDetails"
+
+  /api/v1/orders/{codigoPedido}:
+    get:
+      summary: Consultar estado y comprobante de un pedido (sin PII)
+      tags: [Java - Pedidos y Pagos]
+      parameters:
+        - name: codigoPedido
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Comprobante de pedido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+        "404":
+          $ref: "#/components/responses/ProblemDetails"
+
+  /ml/health:
+    get:
+      summary: Estado de salud y modelos cargados en Python ML
+      tags: [Python - ML Interno]
+      responses:
+        "200":
+          description: Servicio ML operativo
+
+  /ml/recommend:
+    post:
+      summary: Clasificación supervisada (TF-IDF + SVM) y sustitutos (Mean-Shift / DBSCAN)
+      tags: [Python - ML Interno]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt]
+              properties:
+                prompt:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                top_k_substitutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                  default: 2
+      responses:
+        "200":
+          description: Predicción de categoría, cluster y sustitutos
+        "422":
+          $ref: "#/components/responses/ProblemDetails"
+
+  /ml/substitutes:
+    post:
+      summary: Obtener telas sustitutas y detección de ruido DBSCAN para un producto
+      tags: [Python - ML Interno]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_id]
+              properties:
+                product_id: { type: string }
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                  default: 3
+      responses:
+        "200":
+          description: Sustitutos y estado de ruido DBSCAN
+        "404":
+          $ref: "#/components/responses/ProblemDetails"
+
+components:
+  responses:
+    ProblemDetails:
+      description: Error estandarizado RFC 9457
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [type, title, status, detail]
+            properties:
+              type: { type: string }
+              title: { type: string }
+              status: { type: integer }
+              detail: { type: string }
+              instance: { type: string }
+
+  schemas:
+    Category:
+      type: object
+      required: [id, nombre, descripcion]
+      properties:
+        id:
+          type: string
+          enum: [algodon, lino, mezclas, seda, denim, punto]
+        nombre: { type: string }
+        descripcion: { type: string }
+
+    Product:
+      type: object
+      required: [id, nombre, descripcion, tipo, material, color, precioReferencial, disponibilidad, categoria]
+      properties:
+        id: { type: string }
+        nombre: { type: string }
+        descripcion: { type: string }
+        tipo: { type: string }
+        material: { type: string }
+        color: { type: string }
+        caracteristicas:
+          type: array
+          items: { type: string }
+        precioReferencial: { type: number }
+        disponibilidad:
+          type: string
+          enum: ["En stock", "Pocas unidades", "Bajo pedido"]
+        categoria:
+          type: string
+          enum: [algodon, lino, mezclas, seda, denim, punto]
+        usos:
+          type: array
+          items: { type: string }
+        destacado: { type: boolean }
+        gramaje: { type: string }
+        elasticidad:
+          type: string
+          enum: ["Alta", "Media", "Baja", "Nula", "Rígida"]
+        tipoTejido: { type: string }
+        lineasUso:
+          type: array
+          items: { type: string }
+        confirmacionPendiente: { type: boolean }
+
+    AssistantQueryRequest:
+      type: object
+      required: [prompt]
+      properties:
+        prompt:
+          type: string
+          minLength: 3
+          maxLength: 500
+        activeProductId:
+          type: [string, "null"]
+
+    AssistantQueryResponse:
+      type: object
+      required: [text, source]
+      properties:
+        text: { type: string }
+        detectedIntent: { type: string }
+        confidence: { type: number }
+        source:
+          type: string
+          enum: [spring-ai+ml-svm, ml-svm, java-fallback, local-fallback]
+        matchedAttributes:
+          type: array
+          items: { type: string }
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/Product"
+        substitutes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Product"
+        isOutlier: { type: boolean }
+        actions:
+          type: array
+          items:
+            type: object
+
+    CreateQuotationRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [productId, quantity]
+            properties:
+              productId: { type: string }
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 200
+
+    QuotationResponse:
+      type: object
+      required: [codigoReferencia, totalReferencial, estado, creadaEn, whatsappSummary]
+      properties:
+        codigoReferencia: { type: string }
+        totalReferencial: { type: number }
+        estado:
+          type: string
+          enum: [PENDIENTE_ASESOR, ENVIADA_WHATSAPP, CERRADA, CANCELADA]
+        creadaEn:
+          type: string
+          format: date-time
+        whatsappSummary: { type: string }
+
+    CreateOrderRequest:
+      type: object
+      required: [customer, paymentMethod, items]
+      properties:
+        customer:
+          type: object
+          required: [nombreCompleto, correo, telefono, direccionEntrega, consentimientoDatos]
+          properties:
+            nombreCompleto: { type: string, minLength: 2, maxLength: 120 }
+            correo: { type: string, format: email, maxLength: 160 }
+            telefono: { type: string, minLength: 7, maxLength: 24 }
+            direccionEntrega: { type: string, minLength: 5, maxLength: 250 }
+            consentimientoDatos: { type: boolean, const: true }
+        paymentMethod:
+          type: string
+          enum: [TARJETA_SANDBOX, YAPE_PLIN_SANDBOX]
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [productId, quantity]
+            properties:
+              productId: { type: string }
+              quantity: { type: integer, minimum: 1, maximum: 200 }
+
+    OrderResponse:
+      type: object
+      required: [codigoPedido, estado, total, creadoEn, pago, items]
+      properties:
+        codigoPedido: { type: string }
+        estado:
+          type: string
+          enum: [PENDIENTE_PAGO, PAGADO_SIMULADO, RECHAZADO, CANCELADO]
+        total: { type: number }
+        creadoEn: { type: string, format: date-time }
+        pago:
+          type: object
+          required: [metodoPago, estadoPago, referenciaExterna, monto]
+          properties:
+            metodoPago: { type: string, enum: [TARJETA_SANDBOX, YAPE_PLIN_SANDBOX] }
+            estadoPago: { type: string, enum: [PENDIENTE, APROBADO_SIMULADO, RECHAZADO_SIMULADO] }
+            referenciaExterna: { type: string }
+            monto: { type: number }
+            aviso: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              productId: { type: string }
+              nombre: { type: string }
+              cantidad: { type: integer }
+              precioUnitario: { type: number }
+              subtotal: { type: number }

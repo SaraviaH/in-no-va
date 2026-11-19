@@ -84,15 +84,107 @@ export interface AssistantNavigationContext {
   cartOpen: boolean;
 }
 
+export type AssistantSource =
+  | "spring-ai+ml-svm"
+  | "ml-svm"
+  | "java-fallback"
+  | "local-fallback";
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   text: string;
   products?: Product[];
+  substitutes?: Product[];
+  isOutlier?: boolean;
+  confidence?: number;
+  source?: AssistantSource;
   timestamp: number;
   detectedIntent?: string; // e.g. "Línea Bebé", "Prenda Fresca / Verano"
   matchedAttributes?: string[]; // e.g. ["100% Algodón", "Gramaje liviano"]
   actions?: AssistantAction[];
   pendingConfirmationAction?: AssistantAction;
   fromVoice?: boolean;
+}
+
+// ============================================================
+// Contratos de Cierre Híbrido (OpenAPI 3.1 + RFC 9457)
+// ============================================================
+
+export interface ProblemDetails {
+  type: string;
+  title: string;
+  status: number;
+  detail: string;
+  instance?: string;
+}
+
+export type PaymentMethod = "TARJETA_SANDBOX" | "YAPE_PLIN_SANDBOX";
+
+export type OrderStatus =
+  | "PENDIENTE_PAGO"
+  | "PAGADO_SIMULADO"
+  | "RECHAZADO"
+  | "CANCELADO";
+
+export type PaymentStatus =
+  | "PENDIENTE"
+  | "APROBADO_SIMULADO"
+  | "RECHAZADO_SIMULADO";
+
+export interface CheckoutCustomer {
+  nombreCompleto: string;
+  correo: string;
+  telefono: string;
+  direccionEntrega: string;
+  consentimientoDatos: boolean;
+}
+
+export interface OrderItemInput {
+  productId: string;
+  quantity: number;
+}
+
+export interface CreateOrderRequest {
+  customer: CheckoutCustomer;
+  paymentMethod: PaymentMethod;
+  items: OrderItemInput[];
+  /** Solo para pruebas de flujo en entorno Sandbox (no altera producción real) */
+  sandboxOutcome?: "APPROVE" | "DECLINE";
+}
+
+export interface OrderPaymentSummary {
+  metodoPago: PaymentMethod;
+  estadoPago: PaymentStatus;
+  referenciaExterna: string;
+  monto: number;
+  aviso?: string;
+}
+
+export interface OrderItemSummary {
+  productId: string;
+  nombre: string;
+  cantidad: number;
+  precioUnitario: number;
+  subtotal: number;
+}
+
+export interface OrderResponse {
+  codigoPedido: string;
+  estado: OrderStatus;
+  total: number;
+  creadoEn: string; // ISO-8601 UTC
+  pago: OrderPaymentSummary;
+  items: OrderItemSummary[];
+  /** Indica si la respuesta provino del Backend Java real o del adaptador mock local */
+  origin?: "backend" | "mock-sandbox";
+}
+
+export interface QuotationResponse {
+  codigoReferencia: string;
+  totalReferencial: number;
+  estado: "PENDIENTE_ASESOR" | "ENVIADA_WHATSAPP" | "CERRADA" | "CANCELADA";
+  creadaEn: string;
+  whatsappSummary: string;
+  origin?: "backend" | "mock-local";
 }

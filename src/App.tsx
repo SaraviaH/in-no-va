@@ -11,6 +11,9 @@ import { About } from "./components/sections/About";
 import { Benefits } from "./components/sections/Benefits";
 import { Contact } from "./components/sections/Contact";
 import { CartDrawer } from "./components/CartDrawer";
+import { CheckoutModal } from "./components/CheckoutModal";
+import { OrderReceiptModal } from "./components/OrderReceiptModal";
+import { OrderLookupModal } from "./components/OrderLookupModal";
 import { AiBubble } from "./components/AiBubble";
 import { Modal } from "./components/Modal";
 import { ProductDetail } from "./components/ProductDetail";
@@ -22,6 +25,7 @@ import { useToast } from "./hooks/useToast";
 import { validateAssistantAction } from "./services/api";
 import type {
   Product,
+  OrderResponse,
   StoreSectionId,
   AssistantAction,
   AssistantNavigationContext,
@@ -45,6 +49,9 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selected, setSelected] = useState<Product | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [receiptOrder, setReceiptOrder] = useState<OrderResponse | null>(null);
+  const [orderLookupOpen, setOrderLookupOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [aiQuery, setAiQuery] = useState<string | null>(null);
   const [currentSection, setCurrentSection] = useState<StoreSectionId>("inicio");
@@ -215,11 +222,54 @@ export default function App() {
 
       <Footer />
 
-      <CartDrawer open={cartOpen} onClose={closeCart} />
+      <CartDrawer
+        open={cartOpen}
+        onClose={closeCart}
+        onCheckout={() => {
+          setCartOpen(false);
+          setCheckoutOpen(true);
+        }}
+        onTrackOrder={() => {
+          setCartOpen(false);
+          setOrderLookupOpen(true);
+        }}
+      />
+
+      <CheckoutModal
+        open={checkoutOpen}
+        onClose={() => setCheckoutOpen(false)}
+        onOrderConfirmed={order => {
+          clear();
+          setCheckoutOpen(false);
+          setReceiptOrder(order);
+          reactWithPaku("happy");
+          push(`Pedido ${order.codigoPedido} confirmado (Sandbox)`);
+        }}
+      />
+
+      <OrderReceiptModal
+        order={receiptOrder}
+        onClose={() => setReceiptOrder(null)}
+      />
+
+      <OrderLookupModal
+        open={orderLookupOpen}
+        onClose={() => setOrderLookupOpen(false)}
+        onOrderFound={order => {
+          setOrderLookupOpen(false);
+          setReceiptOrder(order);
+        }}
+      />
 
       <AiBubble
         open={aiOpen}
-        covered={cartOpen || selected !== null}
+        covered={
+          cartOpen ||
+          selected !== null ||
+          checkoutOpen ||
+          receiptOrder !== null ||
+          orderLookupOpen
+        }
         browsing={currentSection === "catalogo" || currentSection === "categorias"}
         reaction={pakuReaction}
         onReact={reactWithPaku}
